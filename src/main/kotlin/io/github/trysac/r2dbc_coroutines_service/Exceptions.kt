@@ -5,8 +5,8 @@ package io.github.trysac.r2dbc_coroutines_service
  *
  * Every failure carries a stable machine-readable [code] (`blocking_on_event_loop`,
  * `sql_too_long`, `too_many_rows`, `query_timeout`, `pool_closed`, `acquire_timeout`,
- * or `invalid_argument`). Messages never include sensitive query payloads or more than
- * 200 characters of untrusted input.
+ * `transaction_aborted`, `no_connection`, or `invalid_argument`).
+ * Messages never include sensitive query payloads or more than 200 characters of untrusted input.
  *
  * @property code stable machine-readable error code.
  * @param message human-readable description of the error.

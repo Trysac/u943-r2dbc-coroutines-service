@@ -10,6 +10,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.ArrayDeque
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.time.Duration
@@ -284,13 +285,14 @@ public class CoroutinePool(
 
     private suspend fun discardConnection(conn: DbConnection) {
         try {
-            runCatching { conn.close() }
+            // A dead network must not keep the slot: closing has the time of a query.
+            withTimeoutOrNull(queryTimeout) { runCatching { conn.close() } }
         } finally {
             releaseReservedSlot()
         }
     }
 
-    private class GuardedConnection(
+    internal class GuardedConnection(
         private val delegate: DbConnection,
         private val queryTimeout: Duration,
         private val maxRows: Int,
@@ -365,6 +367,7 @@ public class CoroutinePool(
  * @param T the return type of [block].
  * @param block suspending transactional work receiving the active [DbConnection].
  * @return the result of [block].
+ * @throws ServiceException with code `transaction_aborted` if [block] ends well after hiding a failed statement.
  */
 @Suppress("TooGenericExceptionCaught")
 public suspend fun <T> CoroutinePool.transaction(block: suspend (DbConnection) -> T): T =
@@ -372,7 +375,12 @@ public suspend fun <T> CoroutinePool.transaction(block: suspend (DbConnection) -
         conn.execute("BEGIN")
         val result =
             try {
-                block(conn)
+                block(conn).also {
+                    // PostgreSQL answers COMMIT with a silent ROLLBACK when a statement failed.
+                    if (conn is CoroutinePool.GuardedConnection && conn.mustDiscard) {
+                        throw ServiceException("transaction_aborted", "A statement failed inside the transaction")
+                    }
+                }
             } catch (t: Throwable) {
                 withContext(NonCancellable) {
                     runCatching { conn.execute("ROLLBACK") }

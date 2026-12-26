@@ -10,23 +10,40 @@ Reactive services written with coroutines and R2DBC stall when one handler makes
 
 ```kotlin
 import io.github.trysac.r2dbc_coroutines_service.*
+import io.r2dbc.postgresql.api.PostgresqlConnection
+import io.r2dbc.spi.ConnectionFactories
 
-val pool = CoroutinePool(factory = { /* your ConnectionFactory */ }, maxSize = 4)
-val service = OrderService(pool)
-runBlocking {
-    val orderId = service.create("customer-42", 2500L)
-    val orders = service.listByCustomer("customer-42")
-    pool.close()
-}
+val driver = ConnectionFactories.get("r2dbc:postgresql://app@localhost/shop")
+val pool =
+    CoroutinePool(
+        R2dbcConnectionFactory(driver, cancelQuery = { (it as PostgresqlConnection).cancelRequest() }),
+        maxSize = 4,
+    )
+
+val id =
+    pool.transaction { db ->
+        db.execute("INSERT INTO orders (customer_id, amount_cents) VALUES ($1, $2) RETURNING id", listOf("ana", 2500L))
+    }.single()["id"]
 ```
+
+Add the driver of your database, such as `org.postgresql:r2dbc-postgresql`. Give the library the driver itself, not a
+factory that already pools.
 
 ## Public API Summary
 
+- **`R2dbcConnectionFactory`**: Connections of any R2DBC driver, with `statementTimeout` (default 30s) and an optional `cancelQuery`.
 - **`CoroutinePool`**: Bounded pool with `maxSize` (default 10), `acquireTimeout` (default 5s), `queryTimeout` (default 30s), and `maxRows` (default 10,000).
 - **`transaction`**: Extension function for atomic operations.
 - **`EventLoopGuard`**: Registry for non-blocking event-loop threads; `blocking { }` enforces safe execution.
-- **`OrderService`**: Example service demonstrating transactional CRUD.
-- **Errors**: `ServiceException` with codes: `blocking_on_event_loop`, `sql_too_long`, `too_many_rows`, `query_timeout`, `pool_closed`, `acquire_timeout`, `invalid_argument`.
+- **`OrderService`**: Example service for PostgreSQL; `OrderService.SCHEMA` creates its table.
+- **Errors**: `ServiceException` with codes: `blocking_on_event_loop`, `sql_too_long`, `too_many_rows`, `query_timeout`, `pool_closed`, `acquire_timeout`, `transaction_aborted`, `no_connection`, `invalid_argument`.
+
+## Limits
+
+- R2DBC has no common way to stop a running query. Without `cancelQuery`, the server goes on until `statementTimeout` after the caller has left.
+- Rows are returned as a list, not as a stream.
+- A `null` parameter needs its type: `Parameters.`in`(R2dbcType.BIGINT)`.
+- Tested with the drivers of H2 and PostgreSQL 17. Its performance has not been measured.
 
 ## Why not r2dbc-pool?
 

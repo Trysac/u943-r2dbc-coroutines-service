@@ -7,7 +7,8 @@ Coroutine data-access layer with a bounded suspending connection pool, cancellat
 ## Scope
 
 - In scope: The public API documented in `README.md` and `ARCHITECTURE.md`, providing a coroutine-native connection pool and transactional support.
-- Out of scope: Spring Boot integrations, real R2DBC drivers, Flow-based streaming, and database-specific savepoint implementations.
+- Also in scope since 2026-12-26: the adapter for real R2DBC drivers.
+- Out of scope: Spring Boot integrations, Flow-based streaming, and database-specific savepoint implementations.
 
 ## Effort metrics
 

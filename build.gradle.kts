@@ -53,6 +53,13 @@ dependencies {
     testImplementation("net.jqwik:jqwik:1.10.2")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.11.0")
+    implementation("io.r2dbc:r2dbc-spi:1.0.0.RELEASE")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-reactive:1.11.0")
+    testImplementation("io.r2dbc:r2dbc-h2:1.1.0.RELEASE")
+    testImplementation("org.postgresql:r2dbc-postgresql:1.1.4.RELEASE")
+    // The driver brings old Netty and Reactor versions with known vulnerabilities; only the tests use them.
+    testImplementation(platform("io.netty:netty-bom:4.2.22.Final"))
+    testImplementation(platform("io.projectreactor:reactor-bom:2025.0.10"))
 }
 
 // CI-only conformance tier: tests tagged @Tag("conformance") run only when FABRICA_CI=1 (the CI

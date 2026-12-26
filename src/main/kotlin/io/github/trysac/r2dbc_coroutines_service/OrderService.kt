@@ -1,7 +1,5 @@
 package io.github.trysac.r2dbc_coroutines_service
 
-import java.util.concurrent.atomic.AtomicLong
-
 /**
  * Immutable domain record representing a customer order.
  *
@@ -16,7 +14,7 @@ public data class Order(
 )
 
 /**
- * Reference coroutine service backed by [CoroutinePool] and transactional queries.
+ * Example coroutine service for PostgreSQL, backed by [CoroutinePool] and transactional queries.
  *
  * Demonstrates safe non-blocking execution suitable for event-loop dispatchers.
  *
@@ -25,8 +23,6 @@ public data class Order(
 public class OrderService(
     private val pool: CoroutinePool,
 ) {
-    private val sequence: AtomicLong = AtomicLong(0L)
-
     /**
      * Creates a new order for [customerId] with [amountCents] inside a transaction
      * and returns its generated order ID.
@@ -48,11 +44,10 @@ public class OrderService(
         return pool.transaction { conn ->
             val rows =
                 conn.execute(
-                    "INSERT INTO orders VALUES ($1, $2)",
+                    "INSERT INTO orders (customer_id, amount_cents) VALUES ($1, $2) RETURNING id",
                     listOf(normalizedCustomer, amountCents),
                 )
-            val returnedId = (rows.firstOrNull()?.get("id") as? Number)?.toLong()
-            returnedId ?: sequence.incrementAndGet()
+            rows.single().long("id")
         }
     }
 
@@ -68,15 +63,26 @@ public class OrderService(
         return pool.withConnection { conn ->
             val rows =
                 conn.execute(
-                    "SELECT id, customer_id, amount_cents FROM orders WHERE customer_id = $1",
+                    "SELECT id, customer_id, amount_cents FROM orders WHERE customer_id = $1 ORDER BY id",
                     listOf(normalizedCustomer),
                 )
-            rows.mapIndexed { index, row ->
-                val id = (row["id"] as? Number)?.toLong() ?: (index + 1).toLong()
-                val cust = (row["customer_id"] as? String) ?: normalizedCustomer
-                val amount = (row["amount_cents"] as? Number)?.toLong() ?: 0L
-                Order(id = id, customerId = cust, amountCents = amount)
+            rows.map { row ->
+                Order(
+                    id = row.long("id"),
+                    customerId = row.getValue("customer_id") as String,
+                    amountCents = row.long("amount_cents"),
+                )
             }
         }
+    }
+
+    private fun Map<String, Any?>.long(column: String): Long = (getValue(column) as Number).toLong()
+
+    /** Table that the service expects. */
+    public companion object {
+        /** PostgreSQL statement that creates the table. */
+        public const val SCHEMA: String =
+            "CREATE TABLE orders (id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY, " +
+                "customer_id TEXT NOT NULL, amount_cents BIGINT NOT NULL CHECK (amount_cents >= 0))"
     }
 }

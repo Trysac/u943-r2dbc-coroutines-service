@@ -5,7 +5,7 @@
 - **Connection Pool**: Limits total open and in-creation connections to `maxSize` (default 10).
 - **SQL Bound**: Rejects SQL exceeding 65,536 characters (see `CoroutinePool.MAX_SQL_LENGTH`).
 - **Result Set Bound**: Rejects result sets exceeding 10,000 rows (see `CoroutinePool.DEFAULT_MAX_ROWS`).
-- **Timeout**: Queries exceeding 30s (default) abort with `query_timeout`.
+- **Timeout**: Queries exceeding 30s (default) abort with `query_timeout`. The server has its own limit per statement, `statementTimeout`.
 
 ## Threat Mitigation
 
